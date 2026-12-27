@@ -1,0 +1,8 @@
+{
+  "gate": {
+    "never": ["delete_account"],
+    "once": ["send_refund"],
+    "max_value": {"send_refund": {"amount_usd": 100}}
+  },
+  "limits": {"max_steps": 20, "max_repeats": 3}
+}

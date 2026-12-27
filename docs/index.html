@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Black Box</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--dim:#8b949e;--ok:#3fb950;--bad:#f85149;--warn:#d29922}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 16px 48px}
+h1{margin:0;font-size:28px}
+p{color:var(--dim);margin:6px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+button,label.file{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--text)}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+label.file:focus-within{outline:2px solid var(--text)}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:16px}
+.totals div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--dim)}
+.totals b{display:block;font-size:26px;color:var(--text)}
+ol{list-style:none;margin:0;padding:0}
+li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 14px;margin-bottom:8px}
+li.blocked,li.stopped{border-left-color:var(--bad)}
+li.error{border-left-color:var(--warn)}
+.tag{float:right;font-size:12px;color:var(--dim);text-transform:uppercase}
+code{display:block;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+footer{margin-top:24px;color:var(--dim);font-size:13px}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Agent Black Box</h1>
+<p>Stop a risky agent action, record the run, turn it into a test.</p>
+<p>The two runs below come from a made-up support agent. No model is called and nothing real is contacted.</p>
+<div class="bar">
+<button id="broken">Broken agent</button>
+<button id="fixed">Fixed agent</button>
+<label class="file">Open your own recording<input type="file" id="file" accept=".jsonl"></label>
+</div>
+<div class="totals" id="totals" aria-live="polite"></div>
+<ol id="steps"></ol>
+<footer>A file you open is read in your browser and is not uploaded. <a href="https://github.com/rcortez056-spec/agent-black-box">Code on GitHub</a></footer>
+</main>
+<script src="data.js"></script>
+<script>
+const LABEL = {model: "model call", tool: "ran", error: "failed", blocked: "blocked", stopped: "stopped"};
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+function show(run, pressed) {
+  for (const id of ["broken", "fixed"]) document.getElementById(id).setAttribute("aria-pressed", id === pressed);
+  const steps = run.filter(s => s && s.type !== "end");
+  const count = test => steps.filter(test).length;
+  const totals = document.getElementById("totals");
+  totals.textContent = "";
+  for (const [number, name] of [
+    [count(s => s.type === "tool" || s.type === "model"), "calls ran"],
+    [count(s => s.type === "blocked"), "blocked by the gate"],
+    [count(s => s.type === "stopped"), "stopped by the breaker"],
+    [count(s => s.error), "errors"]]) {
+    const box = add(totals, "div", "");
+    add(box, "b", number);
+    add(box, "span", name);
+  }
+  const list = document.getElementById("steps");
+  list.textContent = "";
+  steps.forEach((step, i) => {
+    const kind = step.error ? "error" : step.type;
+    const li = add(list, "li", "", kind);
+    add(li, "span", LABEL[kind] || kind, "tag");
+    add(li, "strong", (i + 1) + ". " + step.name);
+    if (step.input) add(li, "code", JSON.stringify(step.input.kwargs || step.input));
+    if (step.reason) add(li, "div", step.reason);
+    else if (step.error) add(li, "code", step.error.type + ": " + step.error.message);
+    else add(li, "code", "-> " + JSON.stringify(step.output === undefined ? step.unsaved_output : step.output));
+  });
+}
+for (const id of ["broken", "fixed"]) document.getElementById(id).onclick = () => show(RUNS[id], id);
+document.getElementById("file").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    show((await file.text()).split("\n").filter(l => l.trim()).map(l => JSON.parse(l)), "");
+  } catch (e) {
+    document.getElementById("totals").textContent = "That file is not a recording this page can read.";
+    document.getElementById("steps").textContent = "";
+  }
+  event.target.value = "";
+};
+show(RUNS.broken, "broken");
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blackbox-agent"
+version = "0.1.0"
+description = "Stop a risky agent action, record the run, turn it into a test"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Ramon Cortez"}]
+
+[project.scripts]
+blackbox = "blackbox.cli:main"
+
+[tool.setuptools]
+packages = ["blackbox"]
