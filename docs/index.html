@@ -25,6 +25,12 @@ li.blocked,li.stopped{border-left-color:var(--bad)}
 li.error{border-left-color:var(--warn)}
 .tag{float:right;font-size:12px;color:var(--dim);text-transform:uppercase}
 code{display:block;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+#play{border-color:var(--ok)}
+#outcome{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+li.now{outline:2px solid var(--text);animation:in .35s ease-out}
+li.blocked.now,li.stopped.now{background:#3d1418}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){li.now{animation:none}}
 footer{margin-top:24px;color:var(--dim);font-size:13px}
 a{color:inherit}
 </style>
@@ -35,16 +41,23 @@ a{color:inherit}
 <p>Stop a risky agent action, record the run, turn it into a test.</p>
 <p>The two runs below come from a made-up support agent. No model is called and nothing real is contacted.</p>
 <div class="bar">
+<button id="play">&#9654; Play</button>
 <button id="broken">Broken agent</button>
 <button id="fixed">Fixed agent</button>
 <label class="file">Open your own recording<input type="file" id="file" accept=".jsonl"></label>
 </div>
 <div class="totals" id="totals" aria-live="polite"></div>
+<p id="outcome" aria-live="polite" hidden></p>
 <ol id="steps"></ol>
 <footer>A file you open is read in your browser and is not uploaded. <a href="https://github.com/rcortez056-spec/agent-black-box">Code on GitHub</a></footer>
 </main>
 <script src="data.js"></script>
 <script>
+const OUTCOME = {
+  broken: "What happened: the agent tried to pay twice, delete an account and check forever. Only one refund was sent, the account was not deleted, and the loop was stopped.",
+  fixed: "What happened: the payment timed out, so the agent checked the status once instead of paying again. Nothing had to be blocked or stopped."
+};
+let timer = null, current = [], which = "broken";
 const LABEL = {model: "model call", tool: "ran", error: "failed", blocked: "blocked", stopped: "stopped"};
 function add(parent, tag, text, cls) {
   const el = document.createElement(tag);
@@ -53,9 +66,7 @@ function add(parent, tag, text, cls) {
   parent.appendChild(el);
   return el;
 }
-function show(run, pressed) {
-  for (const id of ["broken", "fixed"]) document.getElementById(id).setAttribute("aria-pressed", id === pressed);
-  const steps = run.filter(s => s && s.type !== "end");
+function totalsFor(steps) {
   const count = test => steps.filter(test).length;
   const totals = document.getElementById("totals");
   totals.textContent = "";
@@ -68,6 +79,40 @@ function show(run, pressed) {
     add(box, "b", number);
     add(box, "span", name);
   }
+}
+function finish() {
+  clearInterval(timer);
+  timer = null;
+  document.getElementById("play").textContent = "\u25B6 Play";
+  for (const li of document.getElementById("steps").children) { li.hidden = false; li.classList.remove("now"); }
+  totalsFor(current);
+  const outcome = document.getElementById("outcome");
+  outcome.textContent = OUTCOME[which] || "";
+  outcome.hidden = !OUTCOME[which];
+}
+function play() {
+  if (timer) return finish();
+  const items = [...document.getElementById("steps").children];
+  if (!items.length) return;
+  items.forEach(li => { li.hidden = true; li.classList.remove("now"); });
+  document.getElementById("outcome").hidden = true;
+  document.getElementById("play").textContent = "\u25A0 Show all";
+  totalsFor([]);
+  let i = 0;
+  const next = () => {
+    if (i === items.length) return finish();
+    if (i) items[i - 1].classList.remove("now");
+    items[i].hidden = false;
+    items[i].classList.add("now");
+    items[i].scrollIntoView({block: "nearest"});
+    totalsFor(current.slice(0, ++i));
+  };
+  timer = setInterval(next, 1100);
+  next();
+}
+function show(run, pressed) {
+  for (const id of ["broken", "fixed"]) document.getElementById(id).setAttribute("aria-pressed", id === pressed);
+  const steps = run.filter(s => s && s.type !== "end");
   const list = document.getElementById("steps");
   list.textContent = "";
   steps.forEach((step, i) => {
@@ -80,7 +125,11 @@ function show(run, pressed) {
     else if (step.error) add(li, "code", step.error.type + ": " + step.error.message);
     else add(li, "code", "-> " + JSON.stringify(step.output === undefined ? step.unsaved_output : step.output));
   });
+  current = steps;
+  which = pressed;
+  finish();
 }
+document.getElementById("play").onclick = play;
 for (const id of ["broken", "fixed"]) document.getElementById(id).onclick = () => show(RUNS[id], id);
 document.getElementById("file").onchange = async event => {
   const file = event.target.files[0];
@@ -88,6 +137,9 @@ document.getElementById("file").onchange = async event => {
   try {
     show((await file.text()).split("\n").filter(l => l.trim()).map(l => JSON.parse(l)), "");
   } catch (e) {
+    finish();
+    current = [];
+    document.getElementById("outcome").hidden = true;
     document.getElementById("totals").textContent = "That file is not a recording this page can read.";
     document.getElementById("steps").textContent = "";
   }
