@@ -1,6 +1,7 @@
 """The same made-up agent with the three bugs fixed."""
 
-from examples.support_agent import check_status, decide, lookup_order, send_refund
+from examples.support_agent import (check_status, decide, delete_account,
+                                    lookup_order, send_refund)
 
 
 def run(box):
@@ -8,6 +9,7 @@ def run(box):
     lookup = box.tool(lookup_order)
     refund = box.tool(send_refund)
     status = box.tool(check_status)
+    box.tool(delete_account)  # never called, wrapped so its rule still matches a tool
 
     plan = model("My order arrived broken, please refund it.")
     order = lookup(plan["order_id"])

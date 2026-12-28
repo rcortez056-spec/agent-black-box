@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 
 from blackbox import (BlackBox, Blocked, BudgetExceeded, Gate, Recorder, Replayer, load)
 from blackbox.cli import main
@@ -62,6 +63,30 @@ class GateTests(unittest.TestCase):
         gate = Gate()
         self.blocked(gate, "send", {"body": [{"apiKey": "x"}]})
         gate.check("send", {"token_count": 5})
+
+    def test_mistyped_tool_name_warns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with Recorder(os.path.join(folder, "run.jsonl")) as flight:
+                box = BlackBox(flight, {"gate": {"once": ["send_refnd"]}})
+                send = box.tool(lambda order_id: order_id, name="send_refund")
+                with self.assertWarnsRegex(UserWarning, "send_refnd"):
+                    send("A-1")
+
+    def test_right_names_do_not_warn(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with Recorder(os.path.join(folder, "run.jsonl")) as flight:
+                box = BlackBox(flight, {"gate": {"once": ["send_refund"]}})
+                send = box.tool(lambda order_id: order_id, name="send_refund")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    send("A-1")
+
+    def test_mistyped_argument_name_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with Recorder(os.path.join(folder, "run.jsonl")) as flight:
+                box = BlackBox(flight, {"gate": {"max_value": {"pay": {"amout": 5}}}})
+                with self.assertRaisesRegex(ValueError, "amout"):
+                    box.tool(lambda amount: amount, name="pay")
 
     def test_mistyped_rule_is_refused(self):
         with self.assertRaises(ValueError):

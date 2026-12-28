@@ -3,6 +3,7 @@
 import functools
 import inspect
 import json
+import warnings
 
 from .gate import Blocked, Gate
 from .guard import RunGuard
@@ -41,6 +42,8 @@ class BlackBox:
         self.guard = RunGuard(Policy.from_dict({"default": rules.get("limits", {})}))
         self.blocked = []
         self.stopped = None
+        self._tools = set()
+        self._names_checked = False
 
     def tool(self, fn=None, name=None):
         return self._wrap("tool", fn, name)
@@ -64,6 +67,13 @@ class BlackBox:
         if any(p.kind not in NAMED for p in signature.parameters.values()):
             # Rules and secret hiding both work by argument name.
             raise TypeError("%s: every argument needs a name (no *args or **kwargs)" % step_name)
+        if kind == "tool":
+            # A limit on an argument the tool does not have would never apply.
+            missing = sorted(set(self.gate.max_value.get(step_name, {})) - set(signature.parameters))
+            if missing:
+                raise ValueError("max_value for %s names an argument it does not have: %s"
+                                 % (step_name, ", ".join(missing)))
+            self._tools.add(step_name)
         inner = getattr(self.flight, kind)(fn, name=step_name)
 
         @functools.wraps(fn)
@@ -71,6 +81,8 @@ class BlackBox:
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
             named = dict(bound.arguments)
+            if kind == "tool":
+                self._check_names()
             try:
                 self.guard.check(step_name, named)
             except BudgetExceeded as stop:
@@ -86,6 +98,17 @@ class BlackBox:
             return inner(**named)
 
         return wrapped
+
+    def _check_names(self):
+        """At the first tool call, warn about rules for tools nobody wrapped."""
+        if self._names_checked:
+            return
+        self._names_checked = True
+        ruled = self.gate.never | self.gate.once | set(self.gate.max_value)
+        unknown = sorted(ruled - self._tools)
+        if unknown:
+            warnings.warn("these gate rules match no wrapped tool, so they protect nothing: %s"
+                          % ", ".join(unknown), stacklevel=3)
 
     def _note_stop(self, name, named, stop):
         if self.stopped is None:

@@ -69,6 +69,8 @@ A blocked call raises `Blocked`. A tripped limit raises `BudgetExceeded`, and ev
 | `block_private_urls` (on) | web addresses written as private or internal hosts |
 | `block_secrets` (on) | arguments named like `password`, `token` or `api_key` |
 
+The names are checked too. A `max_value` rule that names an argument the tool does not have raises an error when you wrap the tool. A rule for a tool that was not wrapped gets a warning.
+
 Limits: `max_steps`, `max_repeats`, `max_cycles`, `loop_window`, `max_seconds`, `max_tokens`, `max_cost_usd`. Token and cost limits use the numbers you report with `box.spend(tokens=..., cost_usd=...)`.
 
 ## Where the pieces came from
@@ -79,7 +81,7 @@ This joins three of my earlier projects into one path. The breaker is the guard 
 
 - Tested with a made-up agent only. No live model or production system yet.
 - The gate only sees calls you wrap. It is not a sandbox, and code can go around it.
-- A rule that misspells a tool or argument name protects nothing, so check the names.
+- A rule for a tool you never wrapped, such as a misspelled name, gets a warning at the first tool call. It does not stop the run. Wrap all your tools before the first call.
 - The private address check reads the text of the address. It does not look up where a name points, and it only checks a value that starts with `http`.
 - Secrets are caught by argument or field name, not by looking at values.
 - `once` and the limits live in memory, for one run in one process.
